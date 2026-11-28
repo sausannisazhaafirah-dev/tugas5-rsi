@@ -16,7 +16,7 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="border-b border-line bg-white/90 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3.5">
           <div className="flex items-center gap-8">
             <Link to="/">
@@ -76,7 +76,7 @@ export function AppLayout() {
 
       <footer className="border-t border-line bg-white">
         <div className="mx-auto flex max-w-6xl justify-between px-6 py-5 text-xs text-muted">
-          <span>Lapak Kantin, Tugas 4 Praktikum RSI</span>
+          <span>Lapak Kantin, Tugas 5 Praktikum RSI</span>
           <span>{user ? `Masuk sebagai ${roleLabel[user.role]}` : 'Belum masuk'}</span>
         </div>
       </footer>
