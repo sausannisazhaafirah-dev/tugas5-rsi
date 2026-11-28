@@ -46,6 +46,8 @@ app.use('/api/v1/reviews', reviewRouter);
 app.use('/api/v1/likes', likeRouter);
 app.use('/api/v1/flags', flagRouter);
 app.use('/api/v1/audit-logs', auditLogRouter);
+// Alias persis sesuai PDF Tugas 5: GET /api/audit-logs dan GET /api/audit-logs/:id.
+app.use('/api/audit-logs', auditLogRouter);
 
 // 404 untuk rute tak dikenal, lalu error handler terpusat (WAJIB paling akhir).
 app.use(notFoundHandler);

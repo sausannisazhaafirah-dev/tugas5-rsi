@@ -39,3 +39,11 @@ authRouter.get('/me', authenticate, (req, res) => {
 });
 
 export { authRouter };
+authRouter.post('/logout', authenticate, (req, res) => {
+  // #swagger.tags = ['Auth']
+  // #swagger.summary = 'Logout (mencatat audit LOGOUT)'
+  // #swagger.security = [{ "bearerAuth": [] }]
+  // #swagger.responses[200] = { description: 'Logout berhasil' }
+  // #swagger.responses[401] = { description: 'Token tidak ada atau tidak valid' }
+  return authController.logout(req, res);
+});
