@@ -5,17 +5,22 @@ import { NotFoundError } from '../errors/NotFoundError.ts';
 import { ForbiddenError } from '../errors/ForbiddenError.ts';
 import type { AuthUser } from './tokenService.ts';
 import type { CreateReviewInput } from '../schemas/reviewSchema.ts';
+import { withTransaction } from '../db/transaction.ts';
+import { AuditLogService } from './auditLogService.ts';
 
 export class ReviewService {
   private reviewRepository: ReviewRepository;
   private stallRepository: StallRepository;
+  private auditLogService: AuditLogService;
 
   constructor(
     reviewRepository: ReviewRepository = new ReviewRepository(),
     stallRepository: StallRepository = new StallRepository(),
+    auditLogService: AuditLogService = new AuditLogService(),
   ) {
     this.reviewRepository = reviewRepository;
     this.stallRepository = stallRepository;
+    this.auditLogService = auditLogService;
   }
 
   // JOIN dengan USERS (userName) dan STALLS (stallName), tetap dari Tugas 2.
@@ -37,15 +42,30 @@ export class ReviewService {
     const existing = await this.reviewRepository.findByUserAndStall(userId, stallId);
     if (existing) throw new AppError(409, 'Kamu sudah pernah memberi review untuk warung ini');
 
-    const row = await this.reviewRepository.create({
-      stallId,
-      userId,
-      rating: input.rating,
-      comment: input.comment ?? null,
-    });
-    if (!row) throw new AppError(500, 'Review gagal disimpan');
+    // Insert review + hitung ulang rating warung + audit dalam SATU transaksi.
+    const row = await withTransaction(async (tx) => {
+      const created = await this.reviewRepository.create(
+        { stallId, userId, rating: input.rating, comment: input.comment ?? null },
+        tx,
+      );
+      if (!created) throw new AppError(500, 'Review gagal disimpan');
 
-    await this.reviewRepository.recalcStallStats(stallId); // rating warung ikut diperbarui
+      await this.reviewRepository.recalcStallStats(stallId, tx); // rating warung ikut diperbarui
+      await this.auditLogService.record(
+        {
+          userId,
+          action: 'CREATE_REVIEW',
+          targetTable: 'REVIEWS',
+          targetId: created.id,
+          metadata: {
+            after: { stallId, rating: created.rating, comment: created.comment },
+          },
+        },
+        tx,
+      );
+      return created;
+    });
+
     return this.getReviewById(row.id);
   }
 
@@ -56,8 +76,27 @@ export class ReviewService {
       throw new ForbiddenError('Kamu hanya bisa menghapus review milikmu sendiri');
     }
 
-    await this.reviewRepository.remove(id); // LIKES & FLAGS ikut terhapus (cascade)
-    await this.reviewRepository.recalcStallStats(existing.stallId);
+    await withTransaction(async (tx) => {
+      await this.reviewRepository.remove(id, tx); // LIKES & FLAGS ikut terhapus (cascade)
+      await this.reviewRepository.recalcStallStats(existing.stallId, tx);
+      await this.auditLogService.record(
+        {
+          userId: user.id,
+          action: 'DELETE_REVIEW',
+          targetTable: 'REVIEWS',
+          targetId: id,
+          metadata: {
+            before: {
+              stallId: existing.stallId,
+              userId: existing.userId,
+              rating: existing.rating,
+              comment: existing.comment,
+            },
+          },
+        },
+        tx,
+      );
+    });
     return existing;
   }
 }

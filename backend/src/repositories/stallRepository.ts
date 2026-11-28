@@ -1,6 +1,7 @@
 import { and, count, eq, like, type SQL } from 'drizzle-orm';
 import { getDb } from '../db/index.ts';
 import { stalls } from '../db/schema.ts';
+import type { Executor } from '../db/transaction.ts';
 
 export interface FindAllParams {
   search?: string;
@@ -44,14 +45,14 @@ export class StallRepository {
     return { rows, total: Number(totals[0]?.total ?? 0) };
   }
 
-  async findById(id: number) {
-    const db = await getDb();
+  async findById(id: number, executor?: Executor) {
+    const db = executor ?? (await getDb());
     const rows = await db.select().from(stalls).where(eq(stalls.id, id));
     return rows[0];
   }
 
-  async create(input: CreateStallInput) {
-    const db = await getDb();
+  async create(input: CreateStallInput, executor?: Executor) {
+    const db = executor ?? (await getDb());
     const rows = await db
       .insert(stalls)
       .output()
@@ -67,8 +68,8 @@ export class StallRepository {
     return rows[0];
   }
 
-  async update(id: number, input: Partial<CreateStallInput>) {
-    const db = await getDb();
+  async update(id: number, input: Partial<CreateStallInput>, executor?: Executor) {
+    const db = executor ?? (await getDb());
     const rows = await db
       .update(stalls)
       .set({
@@ -83,8 +84,8 @@ export class StallRepository {
     return rows[0];
   }
 
-  async remove(id: number) {
-    const db = await getDb();
+  async remove(id: number, executor?: Executor) {
+    const db = executor ?? (await getDb());
     const rows = await db.delete(stalls).where(eq(stalls.id, id)).output();
     return rows[0];
   }

@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { MenuItemService } from '../services/menuItemService.ts';
+import { getUser } from '../middlewares/auth.ts';
 
 // Validasi sederhana body menu. isUpdate = true -> semua field opsional.
 function validateMenuBody(body: unknown, isUpdate: boolean): string[] {
@@ -87,7 +88,7 @@ export class MenuItemController {
     try {
       const errors = validateMenuBody(req.body, false);
       if (errors.length > 0) return this.badRequest(res, errors);
-      const data = await this.menuItemService.createMenuItem(req.body);
+      const data = await this.menuItemService.createMenuItem(req.body, getUser(req));
       return res.status(201).json({ status: 'success', data });
     } catch (error) {
       return this.handleError(res, error);
@@ -100,7 +101,7 @@ export class MenuItemController {
       if (id === null) return this.badRequest(res, ['id harus bilangan bulat lebih dari 0']);
       const errors = validateMenuBody(req.body, true);
       if (errors.length > 0) return this.badRequest(res, errors);
-      const data = await this.menuItemService.updateMenuItem(id, req.body);
+      const data = await this.menuItemService.updateMenuItem(id, req.body, getUser(req));
       return res.status(200).json({ status: 'success', data });
     } catch (error) {
       return this.handleError(res, error);
@@ -111,7 +112,7 @@ export class MenuItemController {
     try {
       const id = parseId(req.params.id);
       if (id === null) return this.badRequest(res, ['id harus bilangan bulat lebih dari 0']);
-      const data = await this.menuItemService.deleteMenuItem(id);
+      const data = await this.menuItemService.deleteMenuItem(id, getUser(req));
       return res.status(200).json({ status: 'success', data });
     } catch (error) {
       return this.handleError(res, error);
