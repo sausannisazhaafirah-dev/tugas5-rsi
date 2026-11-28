@@ -1,6 +1,6 @@
 # Lapak Kantin — Sistem Review Kantin Kampus
 
-Tugas 4 Praktikum Rekayasa Sistem Informasi: frontend React yang terintegrasi dengan backend Express dari Tugas 2 dan Tugas 3.
+Praktikum Rekayasa Sistem Informasi: frontend React yang terintegrasi dengan backend Express (Tugas 2–4), dilengkapi Audit Log System (Tugas 5).
 
 | | |
 |---|---|
@@ -9,7 +9,7 @@ Tugas 4 Praktikum Rekayasa Sistem Informasi: frontend React yang terintegrasi de
 | Kelas | A |
 | Metode HTTP client | **Axios** |
 
-Aplikasi ini menampilkan daftar dan detail warung kantin, mengelola data warung (tambah, ubah, hapus) sesuai role pengguna, serta menyediakan registrasi, login, informasi akun, dan logout berbasis JWT.
+Aplikasi ini menampilkan daftar dan detail warung kantin, mengelola data warung (tambah, ubah, hapus) sesuai role pengguna, serta menyediakan registrasi, login, informasi akun, dan logout berbasis JWT. Sejak Tugas 5, setiap login, logout, dan perubahan data penting dicatat di tabel `AUDIT_LOGS` yang hanya bisa ditambah dan dibaca (append-only), dan admin bisa menelusurinya di halaman Audit.
 
 ## Teknologi
 
@@ -22,7 +22,7 @@ Aplikasi ini menampilkan daftar dan detail warung kantin, mengelola data warung 
 ## Struktur folder
 
 ```
-tugas4-rsi/
+tugas5-rsi/
 ├── backend/            REST API (lanjutan Tugas 2 dan Tugas 3)
 │   ├── db/             skrip SQL: database, user, tabel, dan data awal
 │   └── src/            routes → controllers → services → repositories
@@ -45,8 +45,8 @@ tugas4-rsi/
 ### 1. Clone repository
 
 ```bash
-git clone https://github.com/sausannisazhaafirah-dev/tugas4-rsi.git
-cd tugas4-rsi
+git clone https://github.com/sausannisazhaafirah-dev/tugas5-rsi.git
+cd tugas5-rsi
 ```
 
 ### 2. Siapkan database
@@ -57,6 +57,10 @@ Jalankan skrip di folder `backend/db` secara berurutan:
 2. `02-schema.sql` membuat tabel
 3. `03-seed.sql` dan `04-seed-baru.sql` mengisi data awal
 4. `05-seed-password-hashes.sql` mengisi password akun uji (bcrypt)
+5. `06-audit-append-only.sql` (Tugas 5) memasang trigger append-only, izin `INSERT`/`SELECT` saja untuk user aplikasi, dan index audit
+6. `08-orders-schema.sql` (Tugas 5) membuat tabel `ORDERS` dan `ORDER_ITEMS` untuk baseline audit pesanan
+
+Skrip 06 dan 08 dijalankan sebagai `sa`. `07-audit-tests.sql` berisi query untuk pengujian (bukti data, uji trigger, uji permission, simulasi audit gagal), dijalankan per blok.
 
 `00-setup-mixed-mode.sql` hanya diperlukan pada SQL Server Windows yang belum mengaktifkan login SQL (mixed mode).
 
@@ -132,6 +136,12 @@ Akun baru yang dibuat lewat halaman Daftar selalu menjadi customer.
 | Tambah warung | `POST /stalls` | | | ✓ | ✓ |
 | Ubah warung | `PUT /stalls/:id` | | | warung miliknya | semua |
 | Hapus warung | `DELETE /stalls/:id` | | | | ✓ |
+| Keluar (mencatat audit LOGOUT) | `POST /auth/logout` | | ✓ | ✓ | ✓ |
+| Tambah, ubah, hapus menu | `POST /menu-items`, `PUT /menu-items/:id`, `DELETE /menu-items/:id` | | | ✓ | ✓ |
+| Buat pesanan | `POST /orders` | | ✓ | | |
+| Daftar, detail, dan ubah status pesanan | `GET /orders`, `GET /orders/:id`, `PATCH /orders/:id/status` | | | | ✓ |
+| Daftar audit log (filter + pagination) | `GET /audit-logs` | | | | ✓ |
+| Detail audit log | `GET /audit-logs/:id` | | | | ✓ |
 
 Cara frontend menangani akses:
 
@@ -140,6 +150,54 @@ Cara frontend menangani akses:
 - Respons 401 dari backend (token tidak valid atau kedaluwarsa): sesi diakhiri dan pengguna diminta masuk lagi.
 - Role tidak sesuai, misalnya customer membuka halaman Kelola: halaman 403.
 - Owner mengubah warung milik orang lain: backend membalas 403 dan pesannya ditampilkan di form.
-- Logout menghapus token dari browser, karena backend memakai JWT tanpa sesi di server.
+- Logout memanggil `POST /auth/logout` (backend mencatat audit LOGOUT), lalu token dihapus dari browser. Kalau request gagal, pengguna tetap dikeluarkan.
 
 Setiap halaman data menampilkan loading state, empty state, dan error state. Pesan validasi dari backend (Zod) ditampilkan di bawah input yang bersangkutan.
+
+## Audit log (Tugas 5)
+
+### Apa yang dicatat
+
+| Aksi | Tabel target | Isi `metadata` | Sifat |
+|---|---|---|---|
+| `LOGIN`, `LOGOUT` | `USERS` (id user) | `role`, `ip_address`, `user_agent`, `result` (`success`/`failed`) | best-effort |
+| `CREATE_MENU`, `UPDATE_MENU`, `DELETE_MENU` | `MENU_ITEMS` | `after` / `before`, `after`, `changed` / `before` | satu transaksi |
+| `CREATE_ORDER`, `UPDATE_ORDER_STATUS` | `ORDERS` | kode order, total, item / status `before`, `after` | satu transaksi |
+| `CREATE_STALL`, `UPDATE_STALL`, `DELETE_STALL` (bonus) | `STALLS` | snapshot `before` / `after`, `changed` | satu transaksi |
+| `CREATE_REVIEW`, `DELETE_REVIEW` (bonus) | `REVIEWS` | snapshot `before` / `after` | satu transaksi |
+
+Password, token, dan cookie tidak pernah dicatat. `userName` dan `userEmail` tidak disimpan di `AUDIT_LOGS`, tetapi diambil dari tabel `USERS` lewat `LEFT JOIN` saat data dibaca.
+
+### Alur penulisan audit
+
+1. Request masuk, `authenticate` memverifikasi token dan mengisi `req.user` (pelaku audit).
+2. Service menjalankan mutasi dan `AuditLogService.record()` di dalam `withTransaction()` yang sama.
+3. Kalau salah satu gagal, seluruh transaksi di-rollback, jadi data dan audit selalu tersimpan bersama atau batal bersama.
+4. Login dan logout memakai `recordAuth()`: kegagalan menulis audit hanya dicatat di terminal dan tidak menggagalkan autentikasi.
+
+### Endpoint audit (admin saja)
+
+`GET /api/v1/audit-logs` (alias `GET /api/audit-logs`)
+
+| Parameter | Aturan |
+|---|---|
+| `page` | bilangan bulat ≥ 1, default 1 |
+| `pageSize` | 1–100, default 20 |
+| `action`, `targetTable` | maksimal 50 karakter, cocok persis |
+| `targetId`, `userId` | bilangan bulat positif |
+| `from`, `to` | `YYYY-MM-DD`, tanggal kalender yang valid, inklusif; `from` > `to` ditolak 400 |
+
+Filter digabung dengan AND, parameter tak dikenal ditolak 400, urutan `created_at DESC, id DESC`, pagination dijalankan di database (`OFFSET ... FETCH NEXT`). Respons: `{ status, data: { items, pagination: { page, pageSize, total, totalPages } } }`.
+
+`GET /api/v1/audit-logs/:id` (alias `GET /api/audit-logs/:id`) mengembalikan `{ status, data }` berisi satu catatan, atau 404 jika tidak ada.
+
+Tanpa token: 401. Role owner atau customer: 403. Tidak ada endpoint untuk menambah, mengubah, atau menghapus audit dari luar.
+
+### Append-only di database
+
+- Trigger `TR_AUDIT_LOGS_AppendOnly` (`INSTEAD OF UPDATE, DELETE`) menolak setiap perubahan dengan error 50010.
+- User aplikasi `praktikum_user` hanya punya izin `INSERT` dan `SELECT` pada `AUDIT_LOGS` (`DENY UPDATE, DELETE`).
+
+### Halaman Audit (frontend)
+
+Menu **Audit** hanya muncul untuk admin (`/audit`). Halaman ini punya filter aksi, tabel target, ID target, ID user, dan rentang tanggal; pagination 20 baris; serta modal detail yang memanggil `GET /audit-logs/:id` dan menampilkan metadata, `ip_address`, dan `user_agent`.
