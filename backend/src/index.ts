@@ -12,6 +12,7 @@ import { reviewRouter } from './routes/reviewRouter.ts';
 import { likeRouter } from './routes/likeRouter.ts';
 import { flagRouter } from './routes/flagRouter.ts';
 import { auditLogRouter } from './routes/auditLogRouter.ts';
+import { orderRouter } from './routes/orderRouter.ts';
 import { notFoundHandler } from './middlewares/notFound.ts';
 import { errorHandler } from './middlewares/errorHandler.ts';
 
@@ -46,6 +47,7 @@ app.use('/api/v1/reviews', reviewRouter);
 app.use('/api/v1/likes', likeRouter);
 app.use('/api/v1/flags', flagRouter);
 app.use('/api/v1/audit-logs', auditLogRouter);
+app.use('/api/v1/orders', orderRouter);
 // Alias persis sesuai PDF Tugas 5: GET /api/audit-logs dan GET /api/audit-logs/:id.
 app.use('/api/audit-logs', auditLogRouter);
 

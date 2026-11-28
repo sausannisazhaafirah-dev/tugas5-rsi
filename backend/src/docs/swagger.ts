@@ -55,6 +55,16 @@ const doc = {
       $userId: 13,
     },
     FlagStatusUpdate: {
+    OrderInput: {
+      $customerName: 'Budi',
+      $phone: '081234567890',
+      $paymentMethod: 'cash',
+      note: 'Tanpa sambal',
+      $items: [{ $menuId: 1, $quantity: 2 }],
+    },
+    OrderStatusUpdate: {
+      $status: 'completed',
+    },
       $status: 'resolved',
     },
   },
