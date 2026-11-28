@@ -1,5 +1,8 @@
 import { http } from './http';
 import type {
+  AuditLog,
+  AuditLogPage,
+  AuditLogQuery,
   MenuItem,
   ApiList,
   ApiSuccess,
@@ -22,6 +25,9 @@ export const authApi = {
     http.post<ApiSuccess<LoginResult>>('/auth/login', input).then((res) => res.data.data),
 
   me: () => http.get<ApiSuccess<User>>('/auth/me').then((res) => res.data.data),
+
+  // POST /auth/logout: backend mencatat audit LOGOUT (token masih dikirim di header).
+  logout: () => http.post('/auth/logout').then(() => undefined),
 };
 
 export const stallsApi = {
@@ -46,4 +52,17 @@ export const stallsApi = {
     http.put<ApiSuccess<Stall>>(`/stalls/${id}`, input).then((res) => res.data.data),
 
   remove: (id: number) => http.delete(`/stalls/${id}`).then(() => undefined),
+};
+
+
+// Audit log: hanya admin. Parameter kosong tidak dikirim (backend menolak parameter asing).
+export const auditApi = {
+  list: (query: AuditLogQuery = {}) => {
+    const params = Object.fromEntries(
+      Object.entries(query).filter(([, value]) => value !== undefined && value !== ''),
+    );
+    return http.get<ApiSuccess<AuditLogPage>>('/audit-logs', { params }).then((res) => res.data.data);
+  },
+
+  get: (id: number) => http.get<ApiSuccess<AuditLog>>(`/audit-logs/${id}`).then((res) => res.data.data),
 };

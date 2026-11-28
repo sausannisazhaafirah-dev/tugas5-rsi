@@ -32,6 +32,12 @@ export function AppLayout() {
                   Kelola
                 </NavLink>
               )}
+              {/* Menu Audit hanya untuk admin */}
+              {user?.role === 'admin' && (
+                <NavLink to="/audit" className={navClass}>
+                  Audit
+                </NavLink>
+              )}
             </nav>
           </div>
 
