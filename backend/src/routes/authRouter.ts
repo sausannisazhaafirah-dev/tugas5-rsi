@@ -38,7 +38,6 @@ authRouter.get('/me', authenticate, (req, res) => {
   return authController.getMe(req, res);
 });
 
-export { authRouter };
 authRouter.post('/logout', authenticate, (req, res) => {
   // #swagger.tags = ['Auth']
   // #swagger.summary = 'Logout (mencatat audit LOGOUT)'
@@ -47,3 +46,5 @@ authRouter.post('/logout', authenticate, (req, res) => {
   // #swagger.responses[401] = { description: 'Token tidak ada atau tidak valid' }
   return authController.logout(req, res);
 });
+
+export { authRouter };

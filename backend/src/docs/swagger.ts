@@ -54,7 +54,9 @@ const doc = {
       $reviewId: 1,
       $userId: 13,
     },
-    FlagStatusUpdate: {
+        FlagStatusUpdate: {
+      $status: 'resolved',
+    },
     OrderInput: {
       $customerName: 'Budi',
       $phone: '081234567890',
@@ -64,8 +66,6 @@ const doc = {
     },
     OrderStatusUpdate: {
       $status: 'completed',
-    },
-      $status: 'resolved',
     },
   },
 };
