@@ -15,7 +15,11 @@ export function validate(schema: ZodSchema, source: RequestSource): RequestHandl
 
     if (!result.success) {
       const issues: ValidationIssue[] = result.error.issues.map((issue) => ({
-        field: issue.path.join('.') || source,
+        // Field tak dikenal (.strict()) -> tampilkan nama field-nya, bukan string kosong.
+        field:
+          issue.code === 'unrecognized_keys'
+            ? issue.keys.join(', ')
+            : issue.path.join('.') || source,
         message: issue.message,
       }));
       return next(new ValidationError(issues));

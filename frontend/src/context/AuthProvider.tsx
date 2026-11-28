@@ -40,11 +40,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return result.user;
       },
       register: (input: RegisterInput) => authApi.register(input), // POST /auth/register
-      // Backend memakai JWT stateless (tidak ada endpoint logout),
-      // jadi logout = token dihapus dari browser.
-      logout: () => {
-        tokenStorage.clear();
-        setUser(null);
+      // POST /auth/logout dulu (backend mencatat audit LOGOUT), lalu token dihapus.
+      // Kalau request gagal, user tetap dikeluarkan dari browser.
+      logout: async () => {
+        try {
+          await authApi.logout();
+        } catch {
+          // diabaikan: logout di sisi browser tetap jalan
+        } finally {
+          tokenStorage.clear();
+          setUser(null);
+        }
       },
     }),
     [user, checking],

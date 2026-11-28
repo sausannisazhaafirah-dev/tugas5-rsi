@@ -6,7 +6,7 @@ export interface AuthContextValue {
   checking: boolean; // true selama token lama sedang dicek ke GET /auth/me
   login: (input: LoginInput) => Promise<User>;
   register: (input: RegisterInput) => Promise<User>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

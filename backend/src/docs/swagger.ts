@@ -54,15 +54,18 @@ const doc = {
       $reviewId: 1,
       $userId: 13,
     },
-    FlagStatusUpdate: {
+        FlagStatusUpdate: {
       $status: 'resolved',
     },
-    AuditLogInput: {
-      $userId: 1,
-      $action: 'UPDATE',
-      $targetTable: 'FLAGS',
-      $targetId: 1,
-      metadata: { status: 'resolved' },
+    OrderInput: {
+      $customerName: 'Budi',
+      $phone: '081234567890',
+      $paymentMethod: 'cash',
+      note: 'Tanpa sambal',
+      $items: [{ $menuId: 1, $quantity: 2 }],
+    },
+    OrderStatusUpdate: {
+      $status: 'completed',
     },
   },
 };

@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/AppLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import AccountPage from './pages/AccountPage';
+import AuditLogPage from './pages/AuditLogPage';
 import LoginPage from './pages/LoginPage';
 import ManageStallsPage from './pages/ManageStallsPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -51,6 +52,15 @@ export default function App() {
           element={
             <ProtectedRoute roles={['owner', 'admin']}>
               <StallFormPage />
+            </ProtectedRoute>
+          }
+        />
+                {/* Audit log: hanya admin (owner/customer → 403, belum login → /login) */}
+        <Route
+          path="audit"
+          element={
+            <ProtectedRoute roles={['admin']}>
+              <AuditLogPage />
             </ProtectedRoute>
           }
         />

@@ -1,6 +1,7 @@
 import { eq, and } from 'drizzle-orm';
 import { getDb } from '../db/index.ts';
 import { reviews, users, stalls } from '../db/schema.ts';
+import type { Executor } from '../db/transaction.ts';
 
 export interface CreateReviewInput {
   stallId: number;
@@ -55,8 +56,8 @@ export class ReviewRepository {
     return rows[0];
   }
 
-  async create(input: CreateReviewInput) {
-    const db = await getDb();
+  async create(input: CreateReviewInput, executor?: Executor) {
+    const db = executor ?? (await getDb());
     const rows = await db
       .insert(reviews)
       .output()
@@ -70,15 +71,15 @@ export class ReviewRepository {
     return rows[0];
   }
 
-  async remove(id: number) {
-    const db = await getDb();
+  async remove(id: number, executor?: Executor) {
+    const db = executor ?? (await getDb());
     const rows = await db.delete(reviews).where(eq(reviews.id, id)).output();
     return rows[0];
   }
 
   // Hitung ulang avg_rating & review_count warung dari data REVIEWS.
-  async recalcStallStats(stallId: number) {
-    const db = await getDb();
+  async recalcStallStats(stallId: number, executor?: Executor) {
+    const db = executor ?? (await getDb());
     const rows = await db
       .select({ rating: reviews.rating })
       .from(reviews)

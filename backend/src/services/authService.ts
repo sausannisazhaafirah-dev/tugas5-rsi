@@ -5,6 +5,8 @@ import { AppError } from '../errors/AppError.ts';
 import { UnauthorizedError } from '../errors/UnauthorizedError.ts';
 import type { LoginInput, RegisterInput } from '../schemas/authSchema.ts';
 import type { AuthUserDto, LoginResponseDto } from '../dtos/authDto.ts';
+import { AuditLogService, type RequestMeta } from './auditLogService.ts';
+import type { AuthUser } from './tokenService.ts';
 
 type UserRow = NonNullable<Awaited<ReturnType<UserRepository['findAuthByEmail']>>>;
 
@@ -14,9 +16,14 @@ function getSaltRounds(): number {
 
 export class AuthService {
   private userRepository: UserRepository;
+  private auditLogService: AuditLogService;
 
-  constructor(userRepository: UserRepository = new UserRepository()) {
+  constructor(
+    userRepository: UserRepository = new UserRepository(),
+    auditLogService: AuditLogService = new AuditLogService(),
+  ) {
     this.userRepository = userRepository;
+    this.auditLogService = auditLogService;
   }
 
   // passwordHash sengaja tidak ikut: bentuk respons API berbeda dari bentuk tabel.
@@ -42,7 +49,7 @@ export class AuthService {
     return this.toDto(row);
   }
 
-  async login(input: LoginInput): Promise<LoginResponseDto> {
+  async login(input: LoginInput, meta: RequestMeta): Promise<LoginResponseDto> {
     const row = await this.userRepository.findAuthByEmail(input.email);
 
     // Pesan sengaja sama untuk "email tidak terdaftar" dan "password salah",
@@ -50,14 +57,25 @@ export class AuthService {
     if (!row) throw new UnauthorizedError('Email atau password salah');
 
     const passwordValid = await bcrypt.compare(input.password, row.passwordHash);
-    if (!passwordValid) throw new UnauthorizedError('Email atau password salah');
+    if (!passwordValid) {
+      // Password salah untuk akun yang ada -> dicatat sebagai LOGIN gagal (best-effort).
+      await this.auditLogService.recordAuth('LOGIN', row, meta, 'failed');
+      throw new UnauthorizedError('Email atau password salah');
+    }
 
     const user = this.toDto(row);
+    await this.auditLogService.recordAuth('LOGIN', user, meta); // best-effort
     return {
       token: signToken(user),
       tokenType: 'Bearer',
       expiresIn: process.env.JWT_EXPIRES_IN ?? '2h',
       user,
     };
+  }
+
+  // JWT bersifat stateless: logout di server cukup mencatat audit (best-effort),
+  // lalu frontend menghapus token. Gagal audit tidak menggagalkan logout.
+  async logout(user: AuthUser, meta: RequestMeta): Promise<void> {
+    await this.auditLogService.recordAuth('LOGOUT', user, meta);
   }
 }

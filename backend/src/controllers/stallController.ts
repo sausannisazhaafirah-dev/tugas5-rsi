@@ -52,9 +52,9 @@ export class StallController {
     res.status(200).json({ status: 'success', data });
   };
 
-  deleteStall = async (_req: Request, res: Response): Promise<void> => {
+  deleteStall = async (req: Request, res: Response): Promise<void> => {
     const { id } = getValidated<IdParam>(res, 'params');
-    const data = await this.stallService.deleteStall(id);
+    const data = await this.stallService.deleteStall(id, getUser(req));
     res.status(200).json({ status: 'success', data });
   };
 }

@@ -1,52 +1,74 @@
-import {
-  AuditLogRepository,
-  type AuditLogFilter,
-} from '../repositories/auditLogRepository.ts';
-import { UserRepository } from '../repositories/userRepository.ts';
+import type { Request } from 'express';
+import { AuditLogRepository, type AuditEntry } from '../repositories/auditLogRepository.ts';
+import type { Executor } from '../db/transaction.ts';
+import type { AuditLogQuery } from '../schemas/auditLogSchema.ts';
+import { NotFoundError } from '../errors/NotFoundError.ts';
+import type { AuthUser } from './tokenService.ts';
 
-export interface CreateAuditLogBody {
-  userId: number;
-  action: string;
-  targetTable: string;
-  targetId: number;
-  metadata?: unknown;
+/** Data request yang boleh dicatat: hanya IP dan user agent (tanpa token/cookie). */
+export interface RequestMeta {
+  ip_address: string | null;
+  user_agent: string | null;
+}
+
+export function getRequestMeta(req: Request): RequestMeta {
+  return {
+    ip_address: req.ip ?? null,
+    user_agent: req.get('user-agent')?.slice(0, 500) ?? null,
+  };
 }
 
 export class AuditLogService {
   private auditLogRepository: AuditLogRepository;
-  private userRepository: UserRepository;
 
-  constructor(
-    auditLogRepository: AuditLogRepository = new AuditLogRepository(),
-    userRepository: UserRepository = new UserRepository(),
-  ) {
+  constructor(auditLogRepository: AuditLogRepository = new AuditLogRepository()) {
     this.auditLogRepository = auditLogRepository;
-    this.userRepository = userRepository;
   }
 
-  async getAllAuditLogs(filter: AuditLogFilter) {
-    return this.auditLogRepository.findAll(filter);
+  /** Dipanggil DI DALAM transaksi mutasi (kirim tx) supaya audit ikut atomik. */
+  async record(entry: AuditEntry, executor?: Executor): Promise<void> {
+    await this.auditLogRepository.insert(entry, executor);
   }
 
-  async createAuditLog(body: CreateAuditLogBody) {
-    const user = await this.userRepository.findById(body.userId);
-    if (!user) throw new Error('USER_NOT_FOUND');
-
-    // metadata boleh object atau string; disimpan sebagai teks JSON.
-    let metadata: string | null = null;
-    if (body.metadata !== undefined && body.metadata !== null) {
-      metadata = typeof body.metadata === 'string' ? body.metadata : JSON.stringify(body.metadata);
+  /**
+   * LOGIN / LOGOUT bersifat best-effort: kalau audit gagal ditulis,
+   * error hanya dicatat di terminal dan autentikasi tetap berhasil.
+   */
+  async recordAuth(
+    action: 'LOGIN' | 'LOGOUT',
+    user: Pick<AuthUser, 'id' | 'role'>,
+    meta: RequestMeta,
+    result: 'success' | 'failed' = 'success',
+  ): Promise<void> {
+    try {
+      await this.record({
+        userId: user.id,
+        action,
+        targetTable: 'USERS',
+        targetId: user.id,
+        metadata: { role: user.role, ...meta, result },
+      });
+    } catch (error) {
+      console.error(`Audit ${action} gagal dicatat:`, error);
     }
+  }
 
-    const row = await this.auditLogRepository.create({
-      userId: body.userId,
-      action: body.action.trim().toUpperCase(),
-      targetTable: body.targetTable,
-      targetId: body.targetId,
-      metadata,
-    });
-    if (!row) throw new Error('AUDIT_NOT_FOUND');
+  async list(query: AuditLogQuery) {
+    const { items, total } = await this.auditLogRepository.findPage(query);
+    return {
+      items,
+      pagination: {
+        page: query.page,
+        pageSize: query.pageSize,
+        total,
+        totalPages: Math.ceil(total / query.pageSize),
+      },
+    };
+  }
 
-    return this.auditLogRepository.findById(row.id);
+  async getById(id: number) {
+    const row = await this.auditLogRepository.findById(id);
+    if (!row) throw new NotFoundError('Audit log tidak ditemukan');
+    return row;
   }
 }
